@@ -1066,7 +1066,7 @@ describe('JsonSchemaGenerator', function () {
       });
     });
 
-    it('should set keyowrd-extensions to a result schema without the prefix', function () {
+    it('should set keyword-extensions to a result schema without the prefix', function () {
       const S = new JsonSchemaGenerator();
       const res = S._mapPropertyToSchema({
         type: DataType.STRING,
@@ -1785,7 +1785,7 @@ describe('JsonSchemaGenerator', function () {
   });
 
   describe('_resolveExtensionKeywords', function () {
-    it('returns an empty object if a definition has no keys starting with "x-js-" prefix', function () {
+    it('should return an empty object if a definition has no keys starting with "x-js-" prefix', function () {
       const generator = new JsonSchemaGenerator();
       const def = {
         name: 'user',
@@ -1797,7 +1797,7 @@ describe('JsonSchemaGenerator', function () {
       expect(result).to.be.eql({});
     });
 
-    it('extracts keys starting with "x-js-" and removes the prefix', function () {
+    it('should extract keys starting with "x-js-" and removes the prefix', function () {
       const generator = new JsonSchemaGenerator();
       const def = {
         'x-js-title': 'User Model',
@@ -1810,7 +1810,7 @@ describe('JsonSchemaGenerator', function () {
       });
     });
 
-    it('ignores standard keys when extracting extensions', function () {
+    it('should ignore standard keys when extracting extensions', function () {
       const generator = new JsonSchemaGenerator();
       const def = {
         name: 'user',
@@ -1821,7 +1821,7 @@ describe('JsonSchemaGenerator', function () {
       expect(result).to.be.eql({format: 'email'});
     });
 
-    it('ignores keys that only equal the prefix "x-js-" without a suffix', function () {
+    it('should ignore keys that only equal the prefix "x-js-" without a suffix', function () {
       const generator = new JsonSchemaGenerator();
       const def = {
         'x-js-': 'invalid-empty-suffix',
@@ -1833,7 +1833,7 @@ describe('JsonSchemaGenerator', function () {
       });
     });
 
-    it('preserves complex structures as extension values', function () {
+    it('should preserve complex structures as extension values', function () {
       const generator = new JsonSchemaGenerator();
       const def = {
         'x-js-examples': ['foo', 'bar'],
