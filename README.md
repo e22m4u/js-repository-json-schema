@@ -229,63 +229,66 @@ console.log(schema);
 
 ### Типы первичных и внешних ключей
 
-Генератор определяет тип первичного ключа (и ссылающихся на него внешних
-ключей) по единым правилам:
+Генератор определяет тип первичного ключа (и ссылающихся на него внешних ключей)
+по единым правилам:
 
-1. **Явно объявленный первичный ключ**  
-   Если первичный ключ описан в `properties` (текущей или базовой модели),
-   используется указанный тип как есть. Для `DataType.ANY` ключевое слово
-   `type` не добавляется — в схему попадает `{}` (как для самого PK, так и для
-   FK на эту модель).
+**Явно объявленный первичный ключ**
 
-2. **Неявный первичный ключ**  
-   Если первичный ключ не описан вручную, но у модели указан `datasource`,
-   генератор добавляет поле `id` и пытается уточнить его тип у адаптера через
-   `ModelDefinitionUtils.getDataTypeByPropertyName`. Поскольку `genSchema`
-   работает синхронно, для этого конструкторы адаптеров должны быть заранее
-   загружены через `AdapterLoader`:
+Если первичный ключ описан в `properties` (текущей или базовой модели),
+используется указанный тип как есть. Для `DataType.ANY` ключевое слово
+`type` не добавляется — в схему попадает `{}` (как для самого PK, так
+и для FK на эту модель).
 
-   ```js
-   import {JsonSchemaGenerator} from '@e22m4u/js-repository-json-schema';
-   import {DataType, AdapterLoader, DatabaseSchema} from '@e22m4u/js-repository';
+**Неявный первичный ключ**
 
-   const dbs = new DatabaseSchema();
-   dbs.defineDatasource({name: 'memory', adapter: 'memory'});
-   dbs.defineModel({
-     name: 'user',
-     datasource: 'memory',
-     properties: {
-       name: DataType.STRING,
-     },
-   });
+Если первичный ключ не описан вручную, но у модели указан `datasource`,
+генератор добавляет поле `id` и пытается уточнить его тип у адаптера через
+`ModelDefinitionUtils.getDataTypeByPropertyName`. Поскольку `genSchema`
+работает синхронно, для этого конструкторы адаптеров должны быть заранее
+загружены через `AdapterLoader`:
 
-   // предзагрузка конструкторов адаптеров без подключения к БД
-   await dbs.getService(AdapterLoader).preloadCtorsByRegisteredDatasources();
+```js
+import {JsonSchemaGenerator} from '@e22m4u/js-repository-json-schema';
+import {DataType, AdapterLoader, DatabaseSchema} from '@e22m4u/js-repository';
 
-   const generator = dbs.getService(JsonSchemaGenerator);
-   const schema = generator.genSchema('user');
-   // {
-   //   "type": "object",
-   //   "properties": {
-   //     "id": {
-   //       "type": "number"
-   //     },
-   //     "name": {
-   //       "type": "string"
-   //     }
-   //   }
-   // }
-   ```
+const dbs = new DatabaseSchema();
+dbs.defineDatasource({name: 'memory', adapter: 'memory'});
+dbs.defineModel({
+  name: 'user',
+  datasource: 'memory',
+  properties: {
+    name: DataType.STRING,
+  },
+});
 
-   Пользовательские адаптеры можно зарегистрировать синхронно через
-   `dbs.getService(AdapterLoader).registerCtor(name, AdapterClass)`.
+// предзагрузка конструкторов адаптеров без подключения к БД
+await dbs.getService(AdapterLoader).preloadCtorsByRegisteredDatasources();
 
-3. **Если тип определить невозможно**  
-   Если адаптер ещё не предзагружен, у адаптера `defaultPrimaryKeyType` равен
-   `DataType.ANY`, либо у целевой модели нет `datasource` и явного первичного
-   ключа, генератор не подставляет фиктивный тип — формируется пустая схема
-   `{}`. Это же правило действует для внешних ключей полиморфных связей
-   (`polymorphic: true`).
+const generator = dbs.getService(JsonSchemaGenerator);
+const schema = generator.genSchema('user');
+// {
+//   "type": "object",
+//   "properties": {
+//     "id": {
+//       "type": "number"
+//     },
+//     "name": {
+//       "type": "string"
+//     }
+//   }
+// }
+```
+
+Пользовательские адаптеры можно зарегистрировать синхронно через
+`dbs.getService(AdapterLoader).registerCtor(name, AdapterClass)`.
+
+**Если тип определить невозможно**
+
+Если адаптер ещё не предзагружен, у адаптера `defaultPrimaryKeyType` равен
+`DataType.ANY`, либо у целевой модели нет `datasource` и явного первичного
+ключа, генератор не подставляет фиктивный тип — формируется пустая схема
+`{}`. Это же правило действует для внешних ключей полиморфных связей
+(`polymorphic: true`).
 
 ### Настройки схемы
 
