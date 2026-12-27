@@ -7,7 +7,6 @@ import {Service, ServiceContainer} from '@e22m4u/js-service';
 interface GenSchemaOptions {
   excludeProperties?: string[];
   refFactory?: (modelName: string) => {$ref: string};
-  defaultPrimaryKeyType?: 'number' | 'string';
 }
 
 /**

@@ -10,8 +10,8 @@
 - [Использование](#использование)
   - [Наследование моделей](#наследование-моделей)
   - [Связи (relations)](#связи-relations)
+  - [Типы первичных и внешних ключей](#типы-первичных-и-внешних-ключей)
   - [Настройки схемы](#настройки-схемы)
-  - [Опция defaultPrimaryKeyType](#опция-defaultprimarykeytype)
   - [Ключи-расширения (x-js-*)](#ключи-расширения-x-js-)
 - [Тесты](#тесты)
 - [Лицензия](#лицензия)
@@ -77,7 +77,7 @@ console.log(schema);
 //   "type": "object",
 //   "properties": {
 //     "firstName": {
-//       "type": "string",
+//       "type": "string"
 //     },
 //     "age": {
 //       "type": "number",
@@ -114,9 +114,9 @@ dbs.defineModel({
     },
     status: {
       type: DataType.STRING,
-      default: 'active'
-    }
-  }
+      default: 'active',
+    },
+  },
 });
 
 // дочерняя модель
@@ -128,9 +128,9 @@ dbs.defineModel({
     // переопределение родительского свойства
     status: {
       type: DataType.NUMBER,
-      default: 1
-    }
-  }
+      default: 1,
+    },
+  },
 });
 
 const schema = generator.genSchema('user');
@@ -176,10 +176,11 @@ console.log(schema);
   для этих типов связей хранятся на стороне целевых моделей.
 
 Тип свойства внешнего ключа вычисляется автоматически на основе первичного
-ключа целевой модели. Если тип первичного ключа целевой модели не определен
-или связь полиморфная, то применяется тип по умолчанию (см. параметр
-[defaultPrimaryKeyType](#параметры-схемы)). Если свойство для ключа
-явно описано в блоке `properties`, то оно не будет перезаписано.
+ключа целевой модели (см. раздел
+[Типы первичных и внешних ключей](#типы-первичных-и-внешних-ключей)). Если тип
+не удалось определить (или связь полиморфная), для свойства формируется пустая
+схема `{}` без ключевого слова `type`. Если свойство для ключа явно описано
+в блоке `properties`, то оно не будет перезаписано.
 
 ```js
 dbs.defineModel({
@@ -195,17 +196,17 @@ dbs.defineModel({
 dbs.defineModel({
   name: 'article',
   relations: {
-    // внедрит строковое свойство "categoryId", 
+    // внедрит строковое свойство "categoryId",
     // так как id в модели category имеет тип "string"
     category: {
       type: RelationType.BELONGS_TO,
-      model: 'category'
+      model: 'category',
     },
-    // внедрит "ownerId" (число по умолчанию)
+    // внедрит "ownerId" (любой тип, так как связь полиморфная)
     // и "ownerType" (строка)
     owner: {
       type: RelationType.BELONGS_TO,
-      polymorphic: true
+      polymorphic: true,
     },
   },
 });
@@ -218,15 +219,73 @@ console.log(schema);
 //     "categoryId": {
 //       "type": "string"
 //     },
-//     "ownerId": {
-//       "type": "number"
-//     },
+//     "ownerId": {},
 //     "ownerType": {
 //       "type": "string"
 //     }
 //   }
 // }
 ```
+
+### Типы первичных и внешних ключей
+
+Генератор определяет тип первичного ключа (и ссылающихся на него внешних
+ключей) по единым правилам:
+
+1. **Явно объявленный первичный ключ**  
+   Если первичный ключ описан в `properties` (текущей или базовой модели),
+   используется указанный тип как есть. Для `DataType.ANY` ключевое слово
+   `type` не добавляется — в схему попадает `{}` (как для самого PK, так и для
+   FK на эту модель).
+
+2. **Неявный первичный ключ**  
+   Если первичный ключ не описан вручную, но у модели указан `datasource`,
+   генератор добавляет поле `id` и пытается уточнить его тип у адаптера через
+   `ModelDefinitionUtils.getDataTypeByPropertyName`. Поскольку `genSchema`
+   работает синхронно, для этого конструкторы адаптеров должны быть заранее
+   загружены через `AdapterLoader`:
+
+   ```js
+   import {JsonSchemaGenerator} from '@e22m4u/js-repository-json-schema';
+   import {DataType, AdapterLoader, DatabaseSchema} from '@e22m4u/js-repository';
+
+   const dbs = new DatabaseSchema();
+   dbs.defineDatasource({name: 'memory', adapter: 'memory'});
+   dbs.defineModel({
+     name: 'user',
+     datasource: 'memory',
+     properties: {
+       name: DataType.STRING,
+     },
+   });
+
+   // предзагрузка конструкторов адаптеров без подключения к БД
+   await dbs.getService(AdapterLoader).preloadCtorsByRegisteredDatasources();
+
+   const generator = dbs.getService(JsonSchemaGenerator);
+   const schema = generator.genSchema('user');
+   // {
+   //   "type": "object",
+   //   "properties": {
+   //     "id": {
+   //       "type": "number"
+   //     },
+   //     "name": {
+   //       "type": "string"
+   //     }
+   //   }
+   // }
+   ```
+
+   Пользовательские адаптеры можно зарегистрировать синхронно через
+   `dbs.getService(AdapterLoader).registerCtor(name, AdapterClass)`.
+
+3. **Если тип определить невозможно**  
+   Если адаптер ещё не предзагружен, у адаптера `defaultPrimaryKeyType` равен
+   `DataType.ANY`, либо у целевой модели нет `datasource` и явного первичного
+   ключа, генератор не подставляет фиктивный тип — формируется пустая схема
+   `{}`. Это же правило действует для внешних ключей полиморфных связей
+   (`polymorphic: true`).
 
 ### Настройки схемы
 
@@ -240,18 +299,13 @@ const generator = dbs.getService(JsonSchemaGenerator, {
   // исключить определенные свойства
   // (например, пароли или внутренние ключи)
   excludeProperties: ['password', 'internalToken'],
-  
+
   // пользовательская фабрика для генерации $ref ссылок
   // по умолчанию: modelName => ({$ref: modelName})
-  refFactory: (modelName) => ({$ref: `#/components/schemas/${modelName}`}),
-  
-  // тип первичных и внешних ключей по умолчанию
-  // "number" или "string" (по умолчанию "number")
-  defaultPrimaryKeyType: 'string',
+  refFactory: modelName => ({$ref: `#/components/schemas/${modelName}`}),
 });
 
 // схема сгенерируется с учетом глобальных настроек
-// (defaultPrimaryKeyType: 'string' и т.д.)
 const userSchema = generator.genSchema('user');
 ```
 
@@ -268,7 +322,6 @@ const dbs = new DatabaseSchema();
 // создание и кэширование экземпляра с глобальными опциями
 dbs.useService(JsonSchemaGenerator, {
   excludeProperties: ['password', 'internalToken'],
-  defaultPrimaryKeyType: 'string',
 });
 
 // получение существующего экземпляра генератора
@@ -282,80 +335,19 @@ const userSchema = generator.genSchema('user');
 настройками конструктора и переопределяют их для конкретного вызова.
 
 ```js
-// здесь глобальная опция "defaultPrimaryKeyType"
+// здесь глобальная опция "excludeProperties"
 // переопределяется локально
 const userSchema = generator.genSchema('user', {
-  defaultPrimaryKeyType: 'number',
+  excludeProperties: ['internalToken'],
 });
 ```
 
 *i. При переопределении опции `excludeProperties` массивы не объединяются,
 локальный массив полностью заменяет глобальный.*
 
-### Опция defaultPrimaryKeyType
-
-По умолчанию генератор предполагает, что идентификаторы (как первичные,
-так и внешние ключи) имеют тип `number`. Однако во многих современных
-базах данных для ключей используются строки (например, *UUID* или строковое
-представление *ObjectId*). Опция `defaultPrimaryKeyType` позволяет глобально
-переопределить этот тип на `string`.
-
-Данная опция необходима, поскольку генератор не всегда может однозначно
-вывести тип ключа из определения модели. Опция применяется в случаях, указанных
-ниже.
-
-1. **Неявный первичный ключ (`id`)**  
-   Если для модели указан источник данных (`datasource`), но первичный ключ
-   не описан явно в блоке `properties`, генератор автоматически добавляет
-   поле `id`, используя тип из `defaultPrimaryKeyType`.
-
-2. **Внешние ключи (без явного первичного ключа у целевой модели)**  
-   При обработке связей (например, `belongsTo`) генератор пытается узнать
-   тип внешнего ключа, заглянув в целевую модель. Если целевая модель не имеет
-   явно описанного первичного ключа, используется `defaultPrimaryKeyType`.
-
-3. **Полиморфные связи**  
-   Для полиморфных связей (когда `polymorphic: true`) отсутствует конкретная
-   целевая модель (связь может указывать на любую модель). В этом случае
-   генератор не может вывести тип идентификатора и всегда полагается
-   на значение `defaultPrimaryKeyType`.
-
-**Пример**
-
-```js
-dbs.defineModel({
-  name: 'file',
-  datasource: 'myMongo', // вызовет генерацию неявного первичного ключа
-  properties: {
-    title: DataType.STRING
-  },
-});
-
-// генерация схемы с указанием, что ключи по умолчанию это строки
-const schema = generator.genSchema('file', {
-  // здесь опция передается прямо в метод, но она также
-  // может быть определена глобально для всего экземпляра
-  // генератора (см. раздел «Настройки схемы»)
-  defaultPrimaryKeyType: 'string',
-});
-
-console.log(schema);
-// {
-//   "type": "object",
-//   "properties": {
-//     "id": {              // неявный первичный ключ стал строкой
-//       "type": "string" 
-//     },
-//     "title": {
-//       "type": "string"
-//     }
-//   }
-// }
-```
-
 ### Ключи-расширения (x-js-*)
 
-Для добавления специфичных ключевых слов в определении модели используестся
+Для добавления специфичных ключевых слов в определении модели используется
 префикс `x-js-*` (сокращение от _**J**SON **S**chema_). При генерации схемы
 данный префикс будет автоматически удален, а сами ключи добавлены в итоговый
 объект.
@@ -384,9 +376,6 @@ console.log(schema);
 //   "title": "User Model",
 //   "description": "Схема данных пользователя",
 //   "properties": {
-//     "id": {
-//       "type": "number"
-//     },
 //     "email": {
 //       "type": "string",
 //       "format": "email",

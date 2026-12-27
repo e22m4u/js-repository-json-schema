@@ -56,11 +56,10 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
   /**
    * Конструктор.
    *
-   * @param {import('@e22m4u/js-service').ServiceContainer} [container]                     Сервис-контейнер.
-   * @param {object}                                        [options]                       Глобальные опции генерации.
-   * @param {string[]}                                      [options.excludeProperties]     Массив свойств для исключения из схемы.
-   * @param {Function}                                      [options.refFactory]            Функция для создания $ref строк.
-   * @param {string}                                        [options.defaultPrimaryKeyType] Тип по умолчанию для Primary Key и Foreign Key ('number' или 'string').
+   * @param {import('@e22m4u/js-service').ServiceContainer} [container]                 Сервис-контейнер.
+   * @param {object}                                        [options]                   Глобальные опции генерации.
+   * @param {string[]}                                      [options.excludeProperties] Массив свойств для исключения из схемы.
+   * @param {Function}                                      [options.refFactory]        Функция для создания $ref строк.
    */
   constructor(container = void 0, options = void 0) {
     super(container);
@@ -81,11 +80,10 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
    * Опции, переданные вторым аргументом, имеют приоритет над
    * глобальными опциями, заданными через конструктор.
    *
-   * @param   {string}   modelName                       Название модели
-   * @param   {object}   [options]                       Опции генерации
-   * @param   {string[]} [options.excludeProperties]     Массив свойств для исключения из схемы
-   * @param   {Function} [options.refFactory]            Функция для создания $ref строк
-   * @param   {string}   [options.defaultPrimaryKeyType] Тип по умолчанию для Primary Key и Foreign Key ('number' или 'string')
+   * @param   {string}   modelName                   Название модели
+   * @param   {object}   [options]                   Опции генерации
+   * @param   {string[]} [options.excludeProperties] Массив свойств для исключения из схемы
+   * @param   {Function} [options.refFactory]        Функция для создания $ref строк
    * @returns {object}   JSON Schema
    */
   genSchema(modelName, options = {}) {
@@ -161,12 +159,6 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
         options.refFactory
       );
     }
-    if (options.defaultPrimaryKeyType !== void 0 && !["string", "number"].includes(options.defaultPrimaryKeyType)) {
-      throw new import_js_repository.InvalidArgumentError(
-        'Option "defaultPrimaryKeyType" allows "number" or "string" value, but %v was given.',
-        options.defaultPrimaryKeyType
-      );
-    }
   }
   /**
    * Нормализация опций генератора.
@@ -178,8 +170,7 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
   _normalizeOptions(options) {
     return {
       excludeProperties: options.excludeProperties || [],
-      refFactory: options.refFactory || ((modelName) => ({ $ref: modelName })),
-      defaultPrimaryKeyType: options.defaultPrimaryKeyType || "number"
+      refFactory: options.refFactory || ((modelName) => ({ $ref: modelName }))
     };
   }
   /**
@@ -263,7 +254,8 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
     );
     if (!hasExplicitPk && !propsDef[import_js_repository.DEFAULT_PRIMARY_KEY_PROPERTY_NAME]) {
       if (!options.excludeProperties.includes(import_js_repository.DEFAULT_PRIMARY_KEY_PROPERTY_NAME)) {
-        schema.properties[import_js_repository.DEFAULT_PRIMARY_KEY_PROPERTY_NAME] = this._createSchemaByType(options.defaultPrimaryKeyType);
+        const pkDataType = this._resolvePrimaryKeyDataType(modelDef.name);
+        schema.properties[import_js_repository.DEFAULT_PRIMARY_KEY_PROPERTY_NAME] = this._createSchemaByType(pkDataType);
       }
     }
   }
@@ -283,10 +275,7 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
       if (relDef.type === import_js_repository.RelationType.BELONGS_TO) {
         const foreignKey = relDef.foreignKey || `${relName}Id`;
         if (!propsDef[foreignKey] && !options.excludeProperties.includes(foreignKey)) {
-          const foreignKeyDataType = this._resolveForeignKeyDataType(
-            relDef,
-            options
-          );
+          const foreignKeyDataType = this._resolveForeignKeyDataType(relDef);
           schema.properties[foreignKey] = this._createSchemaByType(foreignKeyDataType);
         }
         if (relDef.polymorphic) {
@@ -301,10 +290,7 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
         const singularRelName = (0, import_js_repository.singularize)(relName);
         const foreignKey = relDef.foreignKey || `${singularRelName}Ids`;
         if (!propsDef[foreignKey] && !options.excludeProperties.includes(foreignKey)) {
-          const foreignKeyDataType = this._resolveForeignKeyDataType(
-            relDef,
-            options
-          );
+          const foreignKeyDataType = this._resolveForeignKeyDataType(relDef);
           schema.properties[foreignKey] = {
             type: "array",
             items: this._createSchemaByType(foreignKeyDataType)
@@ -314,18 +300,17 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
     }
   }
   /**
-   * Пытается определить тип первичного ключа целевой модели.
-   * Если связь полиморфная или тип ключа ANY, то возвращает
-   * тип по умолчанию (options.defaultPrimaryKeyType).
+   * Определяет тип первичного ключа целевой модели.
+   * Если связь полиморфная или тип не удалось уточнить,
+   * то возвращает DataType.ANY.
    *
-   * @param   {object} relDef  Определение связи
-   * @param   {object} options Настройки генератора
+   * @param   {object} relDef Определение связи
    * @returns {string} Тип данных (DataType)
    * @private
    */
-  _resolveForeignKeyDataType(relDef, options) {
+  _resolveForeignKeyDataType(relDef) {
     if (!relDef.model) {
-      return options.defaultPrimaryKeyType;
+      return import_js_repository.DataType.ANY;
     }
     const registry = this.getService(import_js_repository.DefinitionRegistry);
     if (!registry.hasModel(relDef.model)) {
@@ -334,16 +319,32 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
         relDef.model
       );
     }
+    return this._resolvePrimaryKeyDataType(relDef.model);
+  }
+  /**
+   * Определяет тип первичного ключа модели.
+   *
+   * Если ключ объявлен явно, возвращает его тип как есть (включая ANY).
+   * Если ключ неявный, пытается уточнить тип у предзагруженного адаптера
+   * через ModelDefinitionUtils. Иначе возвращает DataType.ANY.
+   *
+   * @param   {string} modelName Название модели
+   * @returns {string} Тип данных (DataType)
+   * @private
+   */
+  _resolvePrimaryKeyDataType(modelName) {
     const utils = this.getService(import_js_repository.ModelDefinitionUtils);
     try {
-      const pkName = utils.getPrimaryKeyAsPropertyName(relDef.model);
-      const pkType = utils.getDataTypeByPropertyName(relDef.model, pkName);
-      if (pkType && pkType !== import_js_repository.DataType.ANY) {
-        return pkType;
+      const propsDef = utils.getPropertiesDefinitionInBaseModelHierarchy(modelName);
+      const pkName = utils.getPrimaryKeyAsPropertyName(modelName);
+      const pkPropDef = propsDef[pkName];
+      if (pkPropDef) {
+        return utils.getDataTypeFromPropertyDefinition(pkPropDef);
       }
+      return utils.getDataTypeByPropertyName(modelName, pkName) || import_js_repository.DataType.ANY;
     } catch {
     }
-    return options.defaultPrimaryKeyType;
+    return import_js_repository.DataType.ANY;
   }
   /**
    * Извлечение ключей-расширений из определения
@@ -351,6 +352,7 @@ var JsonSchemaGenerator = class extends import_js_service.Service {
    *
    * @param   {object} def Опеределение модели или свойства.
    * @returns {object} Объект содержащий ключи-расширений без префикса.
+   * @private
    */
   _resolveExtensionKeywords(def) {
     const extensions = {};
